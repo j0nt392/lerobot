@@ -198,7 +198,8 @@ class OpenCVCamera(Camera):
         """
         if not self.is_connected:
             raise DeviceNotConnectedError(f"Cannot configure settings for {self} as it is not connected.")
-
+        if getattr(self.config, "fourcc", None):
+            self._validate_fourcc()
         if self.fps is None:
             self.fps = self.videocapture.get(cv2.CAP_PROP_FPS)
         else:
@@ -215,6 +216,18 @@ class OpenCVCamera(Camera):
                 self.capture_width, self.capture_height = default_width, default_height
         else:
             self._validate_width_and_height()
+    def _validate_fourcc(self) -> None:
+        """Validates and sets the camera's FOURCC code."""
+        fourcc_code = cv2.VideoWriter_fourcc(*self.config.fourcc)
+        success = self.videocapture.set(cv2.CAP_PROP_FOURCC, fourcc_code)
+        actual_fourcc_code = self.videocapture.get(cv2.CAP_PROP_FOURCC)
+        actual_fourcc_int = int(actual_fourcc_code)
+        actual_fourcc = "".join([chr((actual_fourcc_int >> 8 * i) & 0xFF) for i in range(4)])
+        if not success or actual_fourcc != self.config.fourcc:
+            logger.warning(
+                f"{self} failed to set fourcc={self.config.fourcc} (actual={actual_fourcc}, success={success}). "
+                "Continuing with default format."
+            )
 
     def _validate_fps(self) -> None:
         """Validates and sets the camera's frames per second (FPS)."""
